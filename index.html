@@ -22,6 +22,9 @@ button:disabled{opacity:.5}
 .msg{padding:10px;border-radius:8px;margin:8px 0;font-size:15px}.ok{background:#e8f5e9}.warn{background:#fff8e1}.bad{background:#ffebee}
 .muted{color:#777;font-size:13px}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #ccc;border-top-color:#2e7d32;border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:8px}
+.sug{border:1px solid #cfc8bd;border-radius:10px;background:#fff;margin-top:4px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.sug div{padding:13px 12px;border-bottom:1px solid #eee;font-size:16px;cursor:pointer;-webkit-tap-highlight-color:rgba(46,125,50,.2)}
+.sug div:last-child{border-bottom:none}.sug div:active{background:#e8f5e9}.sug small{color:#777;font-size:13px}
 @keyframes s{to{transform:rotate(360deg)}}
 </style></head><body>
 <header>Sklad Poster ISD</header>
@@ -75,20 +78,27 @@ function newDoc() { edit({ storage: ST, reason: '', comment: '', lines: [{}] });
 
 function edit(doc, err) { clear();
   var st = storageSelect(doc.storage), reason = null, comment = null, box = h('div', {}), rows = [];
-  var dl = h('datalist', { id: 'itemsList' }, items().map(function (x) { return h('option', { value: label(x) }); }));
   if (MODE === 'waste') { reason = h('select', {}, h('option', { value: '' }, '— без причини —'), D.cat.reasons.map(function (r) { return h('option', { value: r.id, selected: r.id === String(doc.reason) }, r.n); }));
     comment = h('input', { value: doc.comment || '', placeholder: 'коментар (необов\'язково)' }); }
   function addLine(L) { var it = L.id ? items().find(function (x) { return x.id === L.id && x.k === L.k; }) || null : null;
-    var inp = h('input', { list: 'itemsList', value: it ? label(it) : '', placeholder: 'почніть писати назву' });
+    var inp = h('input', { value: it ? label(it) : '', placeholder: 'почніть писати назву', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' }), sug = h('div', {});
     var q = h('input', { value: fmt(L.qty), inputmode: 'decimal', placeholder: 'к-сть' }), u = h('span', { class: 'muted' }, it ? it.u : '');
     var line = h('div', { class: 'line' + (it ? '' : ' bad') }, L.said ? h('div', { class: 'muted' }, 'Сказано: «' + L.said + '»') : null,
-      inp, h('div', { class: 'q', style: 'margin-top:8px' }, q, u, h('button', { onclick: function () { rows = rows.filter(function (r) { return r.line !== line; }); line.remove(); } }, '✕')));
-    inp.oninput = function () { var x = find(inp.value); u.textContent = x ? x.u : ''; line.className = 'line' + (x ? '' : ' bad'); };
+      inp, sug, h('div', { class: 'q', style: 'margin-top:8px' }, q, u, h('button', { onclick: function () { rows = rows.filter(function (r) { return r.line !== line; }); line.remove(); } }, '✕')));
+    function state() { var x = find(inp.value); u.textContent = x ? x.u : ''; line.className = 'line' + (x ? '' : ' bad'); return x; }
+    function suggest() { sug.textContent = ''; var t = inp.value.trim().toLowerCase(); if (!t || find(inp.value)) return;
+      var w = t.split(/\s+/), r = items().filter(function (x) { var n = x.n.toLowerCase(); return w.every(function (p) { return n.indexOf(p) >= 0; }); }).slice(0, 8);
+      var box2 = h('div', { class: 'sug' });
+      if (!r.length) box2.append(h('div', { style: 'color:#777' }, 'нічого не знайдено'));
+      r.forEach(function (x) { box2.append(h('div', { onpointerdown: function (e) { e.preventDefault(); }, onclick: function () {
+        inp.value = label(x); sug.textContent = ''; state(); q.focus(); } }, x.n + ' ', h('small', {}, '(' + KIND[x.k] + ', ' + x.u + ')'))); });
+      sug.append(box2); }
+    inp.oninput = function () { state(); suggest(); };
     rows.push({ line: line, inp: inp, q: q }); box.append(line); }
   doc.lines.forEach(addLine);
   ap(h('div', { class: 'card' }, h('h2', {}, NAMES[MODE] + ': перевірте'), err ? msg('bad', err) : null, 
     h('label', {}, 'Склад'), st, reason ? [h('label', {}, 'Причина списання'), reason, h('label', {}, 'Коментар'), comment] : null,
-    h('label', {}, 'Позиції'), dl, box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
+    h('label', {}, 'Позиції'), box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
     h('div', { class: 'muted', style: 'margin-top:8px' }, 'Дата й час — зараз.'),
     h('button', { class: 'primary big', onclick: function () {
       var lines = [], bad = [];
