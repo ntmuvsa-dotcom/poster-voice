@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uk"><head><meta charset="utf-8"><title>Списання Poster</title><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="uk"><head><meta charset="utf-8"><title>Списання і виробництва Poster</title><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;background:#f4f1ec;color:#222}
 header{background:#3b2a20;color:#fff;padding:12px 16px;font-weight:600;font-size:18px;position:sticky;top:0;z-index:2}
@@ -15,9 +15,6 @@ button.big{width:100%;padding:16px;font-size:18px;margin-top:10px}
 button.link{border:none;background:none;color:#1565c0;padding:6px 0}
 button.rec{background:#c62828;color:#fff;border-color:#c62828}
 button:disabled{opacity:.5}
-.mic{display:block;width:100%;padding:28px 14px;font-size:22px;font-weight:600;border-radius:16px;background:#2e7d32;color:#fff;border:none;margin:6px 0 10px}
-.mic.on{background:#c62828;animation:p 1.2s ease-in-out infinite}
-@keyframes p{50%{opacity:.75}}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .line{border:1px solid #e3ded6;border-radius:10px;padding:10px;margin-bottom:8px}
 .line.bad{border-color:#c62828;background:#fff5f5}
@@ -27,7 +24,7 @@ button:disabled{opacity:.5}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #ccc;border-top-color:#2e7d32;border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:8px}
 @keyframes s{to{transform:rotate(360deg)}}
 </style></head><body>
-<header>Голосові списання → Poster</header>
+<header>Списання і виробництва → Poster</header>
 <main id="app"></main>
 <script>
 var PW = localStorage.getItem('vw_pw') || '', D = null, MODE = 'waste', ST = localStorage.getItem('vw_storage') || '';
@@ -45,7 +42,7 @@ function clear() { app.innerHTML = ''; window.scrollTo(0, 0); }
 function busy(t) { clear(); ap(h('div', { class: 'card' }, h('span', { class: 'spin' }), t)); }
 function call(fn, pw, x, y) {
   var body = { action: fn, pw: pw };
-  if (fn === 'parse') { body.mode = x; body.text = y; } else if (fn === 'create') body.doc = x; else if (fn === 'audio') { body.mode = x; body.mime = y.mime; body.b64 = y.b64; }
+  if (fn === 'create') body.doc = x;
   return fetch(API, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { if (!r.ok) throw new Error('сервер: HTTP ' + r.status); return r.json(); }); }
 var fmt = function (v) { return v == null || v === '' || isNaN(v) ? '' : String(+(+v).toFixed(3)).replace('.', ','); };
 var num = function (s) { var t = String(s == null ? '' : s).replace(/\s/g, '').replace(',', '.'); return t === '' ? NaN : +t; };
@@ -65,68 +62,16 @@ function start() { if (!PW || !API) return login(); busy('Завантажую �
 function storageSelect(val) { return h('select', {}, D.cat.storages.map(function (s) { return h('option', { value: s.id, selected: s.id === String(val) }, s.n); })); }
 
 function home(note) { clear();
-  ap(note || null, D.hasKey ? null : msg('warn', 'Ключ Gemini не вписано — голос не розбиратиметься, можна ввести вручну.'),
+  ap(note || null,
     h('div', { class: 'card' }, h('h2', {}, 'Що створюємо?'),
-      h('button', { class: 'primary big', onclick: function () { MODE = 'waste'; dictate(''); } }, '🗑 Списання'),
-      h('button', { class: 'primary big', onclick: function () { MODE = 'manuf'; dictate(''); } }, '🏭 Виробництво')),
+      h('button', { class: 'primary big', onclick: function () { MODE = 'waste'; newDoc(); } }, '🗑 Списання'),
+      h('button', { class: 'primary big', onclick: function () { MODE = 'manuf'; newDoc(); } }, '🏭 Виробництво')),
     h('div', { class: 'muted', style: 'text-align:center' }, 'Версія ' + D.ver + ' · ',
       h('button', { class: 'link', onclick: function () { localStorage.removeItem('vw_api'); API = API_DEFAULT; localStorage.removeItem('vw_pw'); PW = ''; login(); } }, 'Змінити сервер'), ' · ',
       h('button', { class: 'link', onclick: function () { busy('Оновлюю довідники…'); call('reload', PW).then(function (r) { if (r.ok) D.cat = r.cat; home(r.ok ? msg('ok', 'Довідники оновлено') : msg('bad', r.error)); }); } }, 'Оновити довідники'), ' · ',
       h('button', { class: 'link', onclick: function () { localStorage.removeItem('vw_pw'); PW = ''; login(); } }, 'Вийти'))); }
 
-// ---------- запис голосу: WAV 16 кГц моно (працює і на Android, і на iPhone) ----------
-var REC = null;
-function recStart(onTick) {
-  return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
-    var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), chunks = [], t0 = Date.now();
-    node.onaudioprocess = function (ev) { chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
-    src.connect(node); node.connect(ctx.destination); if (ctx.resume) ctx.resume();
-    var timer = setInterval(function () { var s = Math.round((Date.now() - t0) / 1000); onTick(s); if (s >= 120) recStopped(); }, 500);
-    REC = { stream: stream, ctx: ctx, src: src, node: node, chunks: chunks, rate: ctx.sampleRate, timer: timer, done: null };
-  }); }
-function recStopped() { if (REC && REC.done) REC.done(); }
-function recStop() { var R = REC; REC = null; if (!R) return null; clearInterval(R.timer);
-  try { R.src.disconnect(); R.node.disconnect(); } catch (x) {} R.stream.getTracks().forEach(function (t) { t.stop(); }); if (R.ctx.close) R.ctx.close();
-  var n = 0; R.chunks.forEach(function (c) { n += c.length; }); if (!n) return null;
-  var all = new Float32Array(n), o = 0; R.chunks.forEach(function (c) { all.set(c, o); o += c.length; });
-  var ratio = R.rate / 16000, len = Math.floor(n / ratio), pcm = new Int16Array(len);
-  for (var i = 0; i < len; i++) { var a = Math.floor(i * ratio), b2 = Math.min(n, Math.floor((i + 1) * ratio)), s = 0; for (var j = a; j < b2; j++) s += all[j]; s = b2 > a ? s / (b2 - a) : all[a] || 0; s = Math.max(-1, Math.min(1, s)); pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
-  var buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf), w = function (p, s) { for (var k = 0; k < s.length; k++) v.setUint8(p + k, s.charCodeAt(k)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
-  new Int16Array(buf, 44).set(pcm);
-  var bytes = new Uint8Array(buf), bin = ''; for (var q = 0; q < bytes.length; q += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
-  return { mime: 'audio/wav', b64: btoa(bin), secs: len / 16000 }; }
-
-function dictate(text, err) { clear();
-  var ta = h('textarea', { placeholder: MODE === 'waste' ? 'Або напишіть: Заклад, списати молоко два літри і круасан один, прострочені' : 'Або напишіть: Новус, виробництво сироп ваніль 1,5 кілограма', style: 'min-height:90px' }, text);
-  var info = h('div', { class: 'muted', style: 'text-align:center' }, MODE === 'waste' ? 'Скажіть склад, що списати, скільки і чому.' : 'Скажіть склад, що виготовили і скільки.');
-  var mic = h('button', { class: 'mic', disabled: !D.hasKey }, '🎤 Говоріть');
-  function stopAndSend() { var a = recStop(); mic.className = 'mic'; mic.textContent = '🎤 Говоріть';
-    if (!a || a.secs < 0.5) { info.textContent = 'Запис порожній. Натисніть і говоріть.'; return; } sendAudio(a, ta.value); }
-  mic.onclick = function () {
-    if (REC) return stopAndSend();
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { info.textContent = 'Цей браузер не дає доступу до мікрофона. Диктуйте мікрофоном на клавіатурі в поле нижче.'; return; }
-    recStart(function (s) { mic.textContent = '⏹ Готово (' + s + ' с)'; }).then(function () { REC.done = stopAndSend; mic.className = 'mic on'; mic.textContent = '⏹ Готово (0 с)'; info.textContent = 'Говоріть… Коли закінчите, натисніть «Готово».'; })
-      .catch(function (e) { info.textContent = 'Мікрофон недоступний (' + (e && e.name || e) + '). Дозвольте мікрофон для цього сайту або диктуйте з клавіатури в поле нижче.'; }); };
-  ap(h('div', { class: 'card' }, h('h2', {}, NAMES[MODE]), err ? msg('bad', err) : null, mic, info,
-    h('label', {}, 'Або текстом (мікрофон на клавіатурі теж працює)'), ta,
-    h('div', { class: 'row' },
-      h('button', { class: 'primary', disabled: !D.hasKey, onclick: function () { if (REC) recStop(); if (ta.value.trim()) parse(ta.value.trim()); } }, 'Розібрати текст'),
-      h('button', { onclick: function () { if (REC) recStop(); edit({ storage: ST, reason: '', comment: '', lines: [{}], text: ta.value }); } }, 'Ввести вручну'),
-      h('button', { onclick: function () { if (REC) recStop(); home(); } }, 'Назад')))); }
-
-function sendAudio(a, text) { busy('Розпізнаю голос…');
-  call('audio', PW, MODE, a).then(function (r) { if (!r.ok) return dictate(text, r.error);
-    edit({ storage: r.storage || ST, reason: r.reason, comment: r.comment || '', text: r.text || '', heard: r.text || '',
-      lines: r.lines.length ? r.lines.map(function (l) { return { k: l.k, id: l.id, n: l.n, u: l.u, qty: l.qty, said: l.said }; }) : [{}] }); })
-    .catch(function (e) { dictate(text, 'Помилка зв\'язку: ' + e.message); }); }
-
-function parse(text) { busy('Розбираю диктування…');
-  call('parse', PW, MODE, text).then(function (r) { if (!r.ok) return dictate(text, r.error);
-    edit({ storage: r.storage || ST, reason: r.reason, comment: r.comment || '', text: text,
-      lines: r.lines.length ? r.lines.map(function (l) { return { k: l.k, id: l.id, n: l.n, u: l.u, qty: l.qty, said: l.said }; }) : [{}] }); })
-    .catch(function (e) { dictate(text, e.message); }); }
+function newDoc() { edit({ storage: ST, reason: '', comment: '', lines: [{}] }); }
 
 function edit(doc, err) { clear();
   var st = storageSelect(doc.storage), reason = null, comment = null, box = h('div', {}), rows = [];
@@ -141,7 +86,7 @@ function edit(doc, err) { clear();
     inp.oninput = function () { var x = find(inp.value); u.textContent = x ? x.u : ''; line.className = 'line' + (x ? '' : ' bad'); };
     rows.push({ line: line, inp: inp, q: q }); box.append(line); }
   doc.lines.forEach(addLine);
-  ap(h('div', { class: 'card' }, h('h2', {}, NAMES[MODE] + ': перевірте'), err ? msg('bad', err) : null, doc.heard ? h('div', { class: 'muted' }, 'Почуто: «' + doc.heard + '»') : null,
+  ap(h('div', { class: 'card' }, h('h2', {}, NAMES[MODE] + ': перевірте'), err ? msg('bad', err) : null, 
     h('label', {}, 'Склад'), st, reason ? [h('label', {}, 'Причина списання'), reason, h('label', {}, 'Коментар'), comment] : null,
     h('label', {}, 'Позиції'), dl, box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
     h('div', { class: 'muted', style: 'margin-top:8px' }, 'Дата й час — зараз.'),
@@ -154,7 +99,7 @@ function edit(doc, err) { clear();
       var d = { mode: MODE, storage: st.value, reason: reason ? reason.value : '', comment: comment ? comment.value.trim() : '', lines: lines, text: doc.text };
       if (bad.length || !lines.length) return edit(Object.assign({}, d, { lines: rows.map(function (r) { var x = find(r.inp.value); return x ? { k: x.k, id: x.id, n: x.n, u: x.u, qty: num(r.q.value) } : { qty: num(r.q.value) }; }) }), bad.join('; ') || 'немає жодної позиції');
       ST = st.value; localStorage.setItem('vw_storage', ST); confirmPlan(d); } }, 'Далі'),
-    h('button', { class: 'big', onclick: function () { dictate(doc.text || ''); } }, 'Назад'))); }
+    h('button', { class: 'big', onclick: function () { home(); } }, 'Назад'))); }
 
 function confirmPlan(d) { clear(); d.key = String(Date.now()) + Math.random().toString(36).slice(2, 8);
   var stName = (D.cat.storages.find(function (s) { return s.id === d.storage; }) || {}).n, rn = (D.cat.reasons.find(function (r) { return r.id === d.reason; }) || {}).n;
