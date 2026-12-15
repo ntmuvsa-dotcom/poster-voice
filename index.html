@@ -20,7 +20,7 @@ button:disabled{opacity:.5}
 .line.bad{border-color:#c62828;background:#fff5f5}
 .q{display:grid;grid-template-columns:1fr 70px 44px;gap:8px;align-items:center}
 .msg{padding:10px;border-radius:8px;margin:8px 0;font-size:15px}.ok{background:#e8f5e9}.warn{background:#fff8e1}.bad{background:#ffebee}
-.muted{color:#777;font-size:13px}
+.muted{color:#777;font-size:13px}.warnc{color:#b26a00}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #ccc;border-top-color:#2e7d32;border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:8px}
 .sug{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:6px 2px 8px;margin-top:4px;scrollbar-width:none}
 .sug::-webkit-scrollbar{display:none}
@@ -75,11 +75,18 @@ function home(note) { clear();
       h('button', { class: 'link', onclick: function () { busy('Оновлюю довідники…'); call('reload', PW).then(function (r) { if (r.ok) D.cat = r.cat; home(r.ok ? msg('ok', 'Довідники оновлено') : msg('bad', r.error)); }); } }, 'Оновити довідники'), ' · ',
       h('button', { class: 'link', onclick: function () { localStorage.removeItem('vw_pw'); PW = ''; login(); } }, 'Вийти'))); }
 
-function newDoc() { edit({ storage: ST, reason: '', comment: '', lines: [{}] }); }
+var CATST = '';
+function catNote(t, cls) { CATST = t; var e = document.getElementById('catst'); if (e) { e.textContent = t; e.className = 'muted' + (cls ? ' ' + cls : ''); } }
+function refreshCat() { catNote('Оновлюю список назв з Poster…');
+  call('reload', PW).then(function (r) { if (r.ok && r.cat) { D.cat = r.cat; catNote('Список назв оновлено з Poster.'); }
+    else catNote('Не вдалося оновити список назв, використовую попередній' + (r && r.error ? ': ' + r.error : '') + '.', 'warnc'); })
+    .catch(function (e) { catNote('Не вдалося оновити список назв, використовую попередній: ' + e.message + '.', 'warnc'); }); }
+function newDoc() { refreshCat(); edit({ storage: ST, reason: '', comment: '', lines: [{}] }); }
 
 function edit(doc, err) { clear();
   var st = storageSelect(doc.storage), reason = null, comment = null, box = h('div', {}), rows = [];
-  if (MODE === 'waste') { reason = h('select', {}, h('option', { value: '' }, '— без причини —'), D.cat.reasons.map(function (r) { return h('option', { value: r.id, selected: r.id === String(doc.reason) }, r.n); }));
+  if (MODE === 'waste') { var rsel = String(doc.reason || ''); if (!D.cat.reasons.some(function (r) { return r.id === rsel; })) rsel = ((D.cat.reasons.find(function (r) { return /брак при приготуванні/i.test(r.n); }) || D.cat.reasons[0]) || {}).id || '';
+    reason = h('select', {}, D.cat.reasons.map(function (r) { return h('option', { value: r.id, selected: r.id === rsel }, r.n); }));
     comment = h('input', { value: doc.comment || '', placeholder: 'коментар (необов\'язково)' }); }
   function addLine(L) { var it = L.id ? items().find(function (x) { return x.id === L.id && x.k === L.k; }) || null : null;
     var inp = h('input', { value: it ? label(it) : '', placeholder: 'почніть писати назву', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' }), sug = h('div', {});
@@ -99,7 +106,7 @@ function edit(doc, err) { clear();
   doc.lines.forEach(addLine);
   ap(h('div', { class: 'card' }, h('h2', {}, TITLES[MODE]), err ? msg('bad', err) : null, 
     h('label', {}, 'Склад'), st, reason ? [h('label', {}, 'Причина списання'), reason, h('label', {}, 'Коментар'), comment] : null,
-    h('label', {}, 'Позиції'), box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
+    h('label', {}, 'Позиції'), h('div', { id: 'catst', class: 'muted' }, CATST), box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
     h('div', { class: 'muted', style: 'margin-top:8px' }, 'Дата й час — зараз.'),
     h('button', { class: 'primary big', onclick: function () {
       var lines = [], bad = [];
