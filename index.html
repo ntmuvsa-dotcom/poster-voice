@@ -22,16 +22,17 @@ button:disabled{opacity:.5}
 .msg{padding:10px;border-radius:8px;margin:8px 0;font-size:15px}.ok{background:#e8f5e9}.warn{background:#fff8e1}.bad{background:#ffebee}
 .muted{color:#777;font-size:13px}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #ccc;border-top-color:#2e7d32;border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:8px}
-.sug{border:1px solid #cfc8bd;border-radius:10px;background:#fff;margin-top:4px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-.sug div{padding:13px 12px;border-bottom:1px solid #eee;font-size:16px;cursor:pointer;-webkit-tap-highlight-color:rgba(46,125,50,.2)}
-.sug div:last-child{border-bottom:none}.sug div:active{background:#e8f5e9}.sug small{color:#777;font-size:13px}
+.sug{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:6px 2px 8px;margin-top:4px;scrollbar-width:none}
+.sug::-webkit-scrollbar{display:none}
+.sug div{flex:0 0 auto;max-width:78%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;scroll-snap-align:start;padding:10px 14px;border:1px solid #cfc8bd;border-radius:10px;background:#fff;font-size:15px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.1);-webkit-tap-highlight-color:rgba(46,125,50,.2)}
+.sug div:active{background:#e8f5e9}.sug small{color:#777;font-size:13px}.sug div.none{color:#777;box-shadow:none;border-style:dashed}
 @keyframes s{to{transform:rotate(360deg)}}
 </style></head><body>
 <header>Sklad Poster ISD</header>
 <main id="app"></main>
 <script>
 var PW = localStorage.getItem('vw_pw') || '', D = null, MODE = 'waste', ST = localStorage.getItem('vw_storage') || '';
-var NAMES = { waste: 'Списання', manuf: 'Виробництво' }, KIND = { i: 'інгредієнт', g: 'товар', t: 'тех. картка', p: 'напівфабрикат' };
+var NAMES = { waste: 'Списання', manuf: 'Виробництво' }, TITLES = { waste: 'Нове списання', manuf: 'Нове виробництво' }, KIND = { i: 'інгредієнт', g: 'товар', t: 'тех. картка', p: 'напівфабрикат' };
 var API_DEFAULT = 'https://script.google.com/macros/s/AKfycbwgx4M6uKZCP_6PEFGV6fxWwM0TmaJP_X3p-t4dpI5csrMxDvtJSzLDPmdKOU_sH1ae/exec';   // адреса веб-застосунку Apps Script (…/exec)
 var API = localStorage.getItem('vw_api') || API_DEFAULT;
 var app = document.getElementById('app');
@@ -87,16 +88,16 @@ function edit(doc, err) { clear();
       inp, sug, h('div', { class: 'q', style: 'margin-top:8px' }, q, u, h('button', { onclick: function () { rows = rows.filter(function (r) { return r.line !== line; }); line.remove(); } }, '✕')));
     function state() { var x = find(inp.value); u.textContent = x ? x.u : ''; line.className = 'line' + (x ? '' : ' bad'); return x; }
     function suggest() { sug.textContent = ''; var t = inp.value.trim().toLowerCase(); if (!t || find(inp.value)) return;
-      var w = t.split(/\s+/), r = items().filter(function (x) { var n = x.n.toLowerCase(); return w.every(function (p) { return n.indexOf(p) >= 0; }); }).slice(0, 8);
+      var w = t.split(/\s+/), r = items().filter(function (x) { var n = x.n.toLowerCase(); return w.every(function (p) { return n.indexOf(p) >= 0; }); }).slice(0, 15);
       var box2 = h('div', { class: 'sug' });
-      if (!r.length) box2.append(h('div', { style: 'color:#777' }, 'нічого не знайдено'));
+      if (!r.length) box2.append(h('div', { class: 'none' }, 'нічого не знайдено'));
       r.forEach(function (x) { box2.append(h('div', { onpointerdown: function (e) { e.preventDefault(); }, onclick: function () {
         inp.value = label(x); sug.textContent = ''; state(); q.focus(); } }, x.n + ' ', h('small', {}, '(' + KIND[x.k] + ', ' + x.u + ')'))); });
       sug.append(box2); }
     inp.oninput = function () { state(); suggest(); };
     rows.push({ line: line, inp: inp, q: q }); box.append(line); }
   doc.lines.forEach(addLine);
-  ap(h('div', { class: 'card' }, h('h2', {}, NAMES[MODE] + ': перевірте'), err ? msg('bad', err) : null, 
+  ap(h('div', { class: 'card' }, h('h2', {}, TITLES[MODE]), err ? msg('bad', err) : null, 
     h('label', {}, 'Склад'), st, reason ? [h('label', {}, 'Причина списання'), reason, h('label', {}, 'Коментар'), comment] : null,
     h('label', {}, 'Позиції'), box, h('button', { onclick: function () { addLine({}); } }, '+ Додати рядок'),
     h('div', { class: 'muted', style: 'margin-top:8px' }, 'Дата й час — зараз.'),
